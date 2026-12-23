@@ -1,0 +1,16 @@
+{
+    "id": "com.projectbavn.shell",
+    "icon": {
+        "normal": "",
+        "pressed": "",
+        "disable": ""
+    },
+    "main": "ProjectBavnShell",
+    "type": "native",
+    "version": "0.4.1",
+    "defaultWindowType": "fullscreen",
+    "title": "ProjectBAVN",
+    "globalEnv": ["qt", "dbus_session"],
+    "supportedWindowType": ["NORMAL"],
+    "lafApiVersion": "2.0"
+}
