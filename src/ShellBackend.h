@@ -98,6 +98,7 @@ private:
     void updateClock();
     void updateMemory();
     void pollUsbNet();
+    void ensureIosTetherReady(bool triggerPair);
     void maybeSyncClock();
     void startIpcServer();
     void handleIpcLine(const QByteArray &line, QIODevice *replyDev);
@@ -125,6 +126,7 @@ private:
     QString m_usbNetIp;
     QString m_btNetIp;
     QElapsedTimer m_usbDhcpCooldown;
+    QElapsedTimer m_iosPairCooldown;
     QNetworkAccessManager m_timeNet;
     QElapsedTimer m_timeSyncCooldown;
     bool m_timeSyncInFlight = false;

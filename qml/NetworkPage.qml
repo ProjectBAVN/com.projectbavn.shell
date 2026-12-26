@@ -427,7 +427,7 @@ Item {
                             width: parent.width - 16
                             spacing: 1
                             Text {
-                                text: "USB (RNDIS)"
+                                text: "USB (Android / iOS)"
                                 color: netPage.ink
                                 font.family: netPage.face
                                 font.pixelSize: 12

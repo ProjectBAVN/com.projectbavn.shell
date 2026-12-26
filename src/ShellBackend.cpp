@@ -40,15 +40,16 @@ const AppPreset kPresets[] = {
     {"com.projectbavn.maps", "Mapas", "nav", "#2fb370", "#1a7d4a", "maps", 1},
     {"com.projectbavn.network", "Red", "wifi", "#2d9cdb", "#19699c", "network", 2},
     {"com.projectbavn.youtube", "YouTube", "media", "#e53935", "#9e1c1c", "", 3},
-    {"com.projectbavn.obd", "OBD-II", "obd", "#eb8c34", "#b05914", "", 4},
-    {"com.lge.bavn.appradio", "Radio", "radio", "#2d7dd2", "#1a5296", "", 5},
-    {"com.lge.bavn.appmediaplayer", "Multimedia", "media", "#e05378", "#a62a4c", "", 6},
-    {"com.lge.bavn.settings", "Ajustes", "settings", "#5c6d7e", "#3b4856", "settings", 7},
-    {"com.lge.bavn.bluetoothhmi", "Teléfono", "phone", "#32b86a", "#1d8246", "", 8},
-    {"com.lge.bavn.appprojection", "Phone Link", "link", "#7c63d6", "#4e3aa1", "", 9},
-    {"com.lge.bavn.appcompassecoscore", "Vehículo", "eco", "#2ea89c", "#1a6f67", "", 10},
-    {"com.lge.bavn.navi", "Navegación OEM", "nav", "#2fb370", "#1a7d4a", "", 11},
-    {"com.lge.bavn.homebrew", "Homebrew", "homebrew", "#1fb59c", "#117867", "", 12}
+    {"com.projectbavn.spotify", "Spotify", "spotify", "#1db954", "#138a3e", "", 4},
+    {"com.projectbavn.obd", "OBD-II", "obd", "#eb8c34", "#b05914", "", 5},
+    {"com.lge.bavn.appradio", "Radio", "radio", "#2d7dd2", "#1a5296", "", 6},
+    {"com.lge.bavn.appmediaplayer", "Multimedia", "media", "#e05378", "#a62a4c", "", 7},
+    {"com.lge.bavn.settings", "Ajustes", "settings", "#5c6d7e", "#3b4856", "settings", 8},
+    {"com.lge.bavn.bluetoothhmi", "Teléfono", "phone", "#32b86a", "#1d8246", "", 9},
+    {"com.lge.bavn.appprojection", "Phone Link", "link", "#7c63d6", "#4e3aa1", "", 10},
+    {"com.lge.bavn.appcompassecoscore", "Vehículo", "eco", "#2ea89c", "#1a6f67", "", 11},
+    {"com.lge.bavn.navi", "Navegación OEM", "nav", "#2fb370", "#1a7d4a", "", 12},
+    {"com.lge.bavn.homebrew", "Homebrew", "homebrew", "#1fb59c", "#117867", "", 13}
 };
 
 const AppPreset *findPreset(const QString &appId)
@@ -110,6 +111,20 @@ void ensureDnsConfigured()
         resolv.write("nameserver 1.1.1.1\nnameserver 8.8.8.8\n");
         resolv.close();
     }
+}
+
+bool hasAppleUsbDevice()
+{
+    const QDir usbDir(QStringLiteral("/sys/bus/usb/devices"));
+    const QStringList devs = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &dev : devs) {
+        QFile f(usbDir.filePath(dev + QStringLiteral("/idVendor")));
+        if (f.open(QIODevice::ReadOnly)) {
+            if (QString::fromLatin1(f.readAll()).trimmed().compare(QStringLiteral("05ac"), Qt::CaseInsensitive) == 0)
+                return true;
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -351,6 +366,37 @@ void ShellBackend::updateMemory()
     }
 }
 
+void ShellBackend::ensureIosTetherReady(bool triggerPair)
+{
+    const QString shellDir = QStringLiteral("/app/bin/com.projectbavn.shell");
+    QString usbmuxdCmd = QStringLiteral("/usr/sbin/usbmuxd");
+    if (QFileInfo::exists(shellDir + QStringLiteral("/ios/usbmuxd-run")))
+        usbmuxdCmd = shellDir + QStringLiteral("/ios/usbmuxd-run");
+
+    QString pairCmd = QStringLiteral("/usr/bin/idevicepair");
+    if (QFileInfo::exists(shellDir + QStringLiteral("/ios/idevicepair-run")))
+        pairCmd = shellDir + QStringLiteral("/ios/idevicepair-run");
+
+    const QString cmd = QStringLiteral(
+        "if [ ! -d /sys/module/ipheth ]; then "
+        "  modprobe ipheth 2>/dev/null || "
+        "  insmod /app/lib/modules/ipheth.ko 2>/dev/null || "
+        "  for k in /lib/modules/*/extra/ipheth.ko /lib/modules/*/kernel/drivers/net/usb/ipheth.ko; do "
+        "    [ -f \"$k\" ] && insmod \"$k\" 2>/dev/null && break; "
+        "  done; "
+        "fi; "
+        "if [ -x '%1' ] && [ -z \"$(pidof usbmuxd 2>/dev/null)\" ]; then "
+        "  '%1' -f >/dev/null 2>&1 & sleep 1; "
+        "fi; ")
+        .arg(usbmuxdCmd);
+
+    QString fullCmd = cmd;
+    if (triggerPair && QFileInfo::exists(pairCmd))
+        fullCmd += QStringLiteral("'%1' pair >/dev/null 2>&1 &").arg(pairCmd);
+
+    QProcess::startDetached(QStringLiteral("sh"), QStringList() << QStringLiteral("-c") << fullCmd);
+}
+
 void ShellBackend::pollUsbNet()
 {
     QString foundIface;
@@ -408,6 +454,13 @@ void ShellBackend::pollUsbNet()
 
     if (!foundIp.isEmpty() || !foundBtIp.isEmpty())
         ensureDnsConfigured();
+
+    if (foundIp.isEmpty() && hasAppleUsbDevice()) {
+        const bool shouldPair = !m_iosPairCooldown.isValid() || m_iosPairCooldown.elapsed() >= 20000;
+        if (shouldPair)
+            m_iosPairCooldown.restart();
+        ensureIosTetherReady(shouldPair);
+    }
 
     if (present && foundIp.isEmpty() && (!m_usbDhcpCooldown.isValid() || m_usbDhcpCooldown.elapsed() >= 12000)) {
         m_usbDhcpCooldown.restart();
@@ -482,11 +535,17 @@ void ShellBackend::maybeSyncClock()
 void ShellBackend::reconnectUsbNet()
 {
     m_usbDhcpCooldown.invalidate();
+    const bool apple = hasAppleUsbDevice();
+    if (apple) {
+        m_iosPairCooldown.restart();
+        ensureIosTetherReady(true);
+    }
     pollUsbNet();
     if (!m_usbNetPresent) {
         pushNotification(QStringLiteral("Internet por USB"),
-                         QStringLiteral("No se detectó adaptador USB"),
-                         QStringLiteral("warn"));
+                         apple ? QStringLiteral("Toca 'Confiar' en tu iPhone y activa Compartir Internet")
+                               : QStringLiteral("No se detectó adaptador USB"),
+                         apple ? QStringLiteral("info") : QStringLiteral("warn"));
     } else if (m_usbNetIp.isEmpty()) {
         pushNotification(QStringLiteral("Internet por USB"),
                          QStringLiteral("Solicitando dirección IP…"),
@@ -569,6 +628,7 @@ struct OtaRepoInfo {
 const OtaRepoInfo kOtaRepos[] = {
     {"com.projectbavn.shell", "Shell", "ProjectBavnShell"},
     {"com.projectbavn.youtube", "YouTube", "YouTubeApp"},
+    {"com.projectbavn.spotify", "Spotify", "SpotifyApp"},
     {"com.projectbavn.maps", "Mapas", "MapsApp"},
     {"com.projectbavn.network", "Red", "NetworkApp"},
     {"com.projectbavn.obd", "OBD-II", "OBDDashboard"},
@@ -606,6 +666,20 @@ bool isNewerVersion(const QString &latest, const QString &installed)
         const int vb = (i < pb.size()) ? pb.at(i).toInt() : 0;
         if (va != vb)
             return va > vb;
+    }
+    return false;
+}
+
+bool hasAppleUsbDevice()
+{
+    const QDir usbDir(QStringLiteral("/sys/bus/usb/devices"));
+    const QStringList devs = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+    for (const QString &dev : devs) {
+        QFile f(usbDir.filePath(dev + QStringLiteral("/idVendor")));
+        if (f.open(QIODevice::ReadOnly)) {
+            if (QString::fromLatin1(f.readAll()).trimmed().compare(QStringLiteral("05ac"), Qt::CaseInsensitive) == 0)
+                return true;
+        }
     }
     return false;
 }
