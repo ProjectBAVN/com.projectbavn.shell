@@ -171,7 +171,7 @@ void showSurface(unsigned long long requestId, unsigned int screenId)
     lastRequestId = requestId;
     if (!window) {
         window = new leopard::Window(activeSurfaceId());
-        window->setType(isRunningAsStatusBar() ? "TOP_PANEL" : "NORMAL");
+        window->setType(isRunningAsStatusBar() ? "POPUP" : "NORMAL");
         window->setScreen(screenId);
         window->setState(leopard::Window::NORMAL);
     }

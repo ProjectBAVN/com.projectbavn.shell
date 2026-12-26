@@ -69,6 +69,10 @@ Item {
                                 ctx.beginPath(); ctx.arc(20, 26, 3, 0, Math.PI * 2); ctx.fill()
                                 ctx.beginPath(); ctx.arc(20, 26, 9, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke()
                                 ctx.beginPath(); ctx.arc(20, 26, 15, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke()
+                            } else if (iconType === "spotify") {
+                                ctx.beginPath(); ctx.arc(20, 32, 18, -2.25, -0.9); ctx.stroke()
+                                ctx.beginPath(); ctx.arc(20, 32, 12.5, -2.2, -0.95); ctx.stroke()
+                                ctx.beginPath(); ctx.arc(20, 32, 7.2, -2.15, -1.0); ctx.stroke()
                             } else if (iconType === "media") {
                                 ctx.beginPath()
                                 ctx.moveTo(15, 11); ctx.lineTo(31, 20); ctx.lineTo(15, 29)
