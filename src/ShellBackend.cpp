@@ -691,35 +691,28 @@ void ShellBackend::checkUpdates()
         const QString installedVer = readInstalledVersion(appId);
 
         QNetworkRequest req = otaHttpsRequest(
-            QUrl(QStringLiteral("https://api.github.com/repos/ProjectBAVN/%1/releases/latest").arg(appId)));
+            QUrl(QStringLiteral("https://github.com/ProjectBAVN/%1/releases/latest").arg(appId)));
+        req.setAttribute(QNetworkRequest::FollowRedirectsAttribute, false);
         req.setRawHeader("User-Agent", "ProjectBAVN-OTA/1.0");
-        req.setRawHeader("Accept", "application/vnd.github+json");
-        QNetworkReply *reply = m_timeNet.get(req);
+        QNetworkReply *reply = m_timeNet.head(req);
         connect(reply, &QNetworkReply::finished, this, [this, reply, appId, title, defBin, installedVer]() {
             reply->deleteLater();
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (status >= 200 && status < 300 && reply->error() == QNetworkReply::NoError) {
+            QString loc = reply->header(QNetworkRequest::LocationHeader).toUrl().toString();
+            if (loc.isEmpty())
+                loc = QString::fromUtf8(reply->rawHeader("Location"));
+            const int tagIdx = loc.indexOf(QStringLiteral("/releases/tag/"));
+            if (status >= 300 && status < 400 && tagIdx >= 0) {
                 ++m_otaSucceededChecks;
-                const QJsonObject obj = QJsonDocument::fromJson(reply->readAll()).object();
-                QString latest = obj.value(QStringLiteral("tag_name")).toString().trimmed();
+                const QString tag = loc.mid(tagIdx + 14).section(QLatin1Char('?'), 0, 0).trimmed();
+                QString latest = tag;
                 if (latest.startsWith(QLatin1Char('v')) || latest.startsWith(QLatin1Char('V')))
                     latest = latest.mid(1);
-                QString binUrl;
-                QString appinfoUrl;
-                QString binName = defBin;
-                const QJsonArray assets = obj.value(QStringLiteral("assets")).toArray();
-                for (const QJsonValue &av : assets) {
-                    const QJsonObject a = av.toObject();
-                    const QString name = a.value(QStringLiteral("name")).toString();
-                    const QString dl = a.value(QStringLiteral("browser_download_url")).toString();
-                    if (name == QLatin1String("appinfo.json")) {
-                        appinfoUrl = dl;
-                    } else if (!name.endsWith(QLatin1String(".txt")) && !dl.isEmpty()) {
-                        binName = name;
-                        binUrl = dl;
-                    }
-                }
-                if (!latest.isEmpty() && !binUrl.isEmpty()) {
+                if (!latest.isEmpty()) {
+                    const QString binUrl = QStringLiteral("https://github.com/ProjectBAVN/%1/releases/download/%2/%3")
+                                               .arg(appId, tag, defBin);
+                    const QString appinfoUrl = QStringLiteral("https://github.com/ProjectBAVN/%1/releases/download/%2/appinfo.json")
+                                                   .arg(appId, tag);
                     const bool hasUpd = isNewerVersion(latest, installedVer);
                     QVariantMap entry;
                     entry.insert(QStringLiteral("appId"), appId);
@@ -728,11 +721,13 @@ void ShellBackend::checkUpdates()
                     entry.insert(QStringLiteral("latestVersion"), latest);
                     entry.insert(QStringLiteral("downloadUrl"), binUrl);
                     entry.insert(QStringLiteral("appinfoUrl"), appinfoUrl);
-                    entry.insert(QStringLiteral("binaryName"), binName);
+                    entry.insert(QStringLiteral("binaryName"), defBin);
                     entry.insert(QStringLiteral("hasUpdate"), hasUpd);
                     if (hasUpd)
                         m_otaUpdates.append(entry);
                 }
+            } else if (status >= 200 && status < 300 && reply->error() == QNetworkReply::NoError) {
+                ++m_otaSucceededChecks;
             }
 
             if (--m_otaPendingChecks <= 0) {
