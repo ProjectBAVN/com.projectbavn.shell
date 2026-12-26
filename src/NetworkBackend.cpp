@@ -269,7 +269,7 @@ QByteArray NetworkBackend::request(const QByteArray &command) const
         && ::send(fd, command.constData(), command.size(), 0) == command.size()) {
         pollfd readable = {fd, POLLIN, 0};
         if (poll(&readable, 1, 800) > 0 && (readable.revents & POLLIN)) {
-            char buffer[8192];
+            char buffer[16384];
             const auto received = recv(fd, buffer, sizeof(buffer), 0);
             if (received > 0)
                 reply = QByteArray(buffer, static_cast<int>(received));
@@ -575,14 +575,16 @@ void NetworkBackend::finishScan()
     const QRegularExpression bssidPattern(QStringLiteral("^(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$"));
     for (const auto &line : rows) {
         const auto fields = line.split('\t');
-        if (fields.size() != 5)
+        if (fields.size() < 5)
             continue;
         const QString bssid = QString::fromLatin1(fields[0]);
         const auto flags = fields[3];
-        const auto ssid = unescapeSsid(fields[4]);
+        const auto ssid = unescapeSsid(fields.mid(4).join('\t'));
         bool signalValid = false;
         const int signal = fields[2].toInt(&signalValid);
-        if (ssid.isEmpty() || ssid.size() > 32 || !signalValid || !bssidPattern.match(bssid).hasMatch())
+        const QString prettyName = displaySsid(ssid).trimmed();
+        if (ssid.isEmpty() || ssid.size() > 32 || ssid.contains('\0') || prettyName.isEmpty()
+            || !signalValid || !bssidPattern.match(bssid).hasMatch())
             continue;
         const bool secured = flags.contains("WPA") || flags.contains("WEP") || flags.contains("RSN")
                           || flags.contains("OWE") || flags.contains("SAE") || flags.contains("OSEN");
@@ -826,7 +828,7 @@ void NetworkBackend::refresh()
     }
 
     if (m_task == Scanning) {
-        if ((m_elapsed.elapsed() >= 2700 && state != "SCANNING") || m_elapsed.elapsed() >= 9000)
+        if ((m_elapsed.elapsed() >= 4200 && state != "SCANNING") || m_elapsed.elapsed() >= 10000)
             finishScan();
     } else if (m_task == Joining) {
         if (state == "COMPLETED" && fields.value("id") == m_networkId) {
