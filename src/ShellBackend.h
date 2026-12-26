@@ -135,6 +135,7 @@ private:
     bool m_otaBusy = false;
     QVariantList m_otaUpdates;
     int m_otaPendingChecks = 0;
+    int m_otaSucceededChecks = 0;
 
     QLocalServer m_ipcServer;
     QTcpServer m_tcpIpcServer;

@@ -680,6 +680,7 @@ void ShellBackend::checkUpdates()
     m_otaBusy = true;
     m_otaUpdates.clear();
     m_otaPendingChecks = sizeof(kOtaRepos) / sizeof(kOtaRepos[0]);
+    m_otaSucceededChecks = 0;
     m_otaStatus = QStringLiteral("Buscando actualizaciones…");
     emit otaChanged();
 
@@ -698,6 +699,7 @@ void ShellBackend::checkUpdates()
             reply->deleteLater();
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (status >= 200 && status < 300 && reply->error() == QNetworkReply::NoError) {
+                ++m_otaSucceededChecks;
                 const QJsonObject obj = QJsonDocument::fromJson(reply->readAll()).object();
                 QString latest = obj.value(QStringLiteral("tag_name")).toString().trimmed();
                 if (latest.startsWith(QLatin1Char('v')) || latest.startsWith(QLatin1Char('V')))
@@ -735,7 +737,9 @@ void ShellBackend::checkUpdates()
 
             if (--m_otaPendingChecks <= 0) {
                 m_otaBusy = false;
-                if (m_otaUpdates.isEmpty()) {
+                if (m_otaSucceededChecks == 0) {
+                    m_otaStatus = QStringLiteral("Sin conexión o error al buscar");
+                } else if (m_otaUpdates.isEmpty()) {
                     m_otaStatus = QStringLiteral("Todo actualizado");
                 } else {
                     m_otaStatus = QStringLiteral("%1 disponible(s)").arg(m_otaUpdates.size());
@@ -829,7 +833,7 @@ void ShellBackend::installUpdate(const QString &appId)
                 if (!infoPath.isEmpty())
                     cmd += QStringLiteral(" && cp '%1' /app/bin/%2/appinfo.json && chmod 0644 /app/bin/%2/appinfo.json").arg(infoPath, appId);
             }
-            cmd += QStringLiteral("; sync; mount -o remount,ro /app 2>/dev/null");
+            cmd = QStringLiteral("(") + cmd + QStringLiteral("); rc=$?; sync; mount -o remount,ro /app 2>/dev/null || true; exit $rc");
 
             QProcess proc;
             proc.start(QStringLiteral("sh"), QStringList() << QStringLiteral("-c") << cmd);
