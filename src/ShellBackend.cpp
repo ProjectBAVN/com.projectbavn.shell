@@ -670,20 +670,6 @@ bool isNewerVersion(const QString &latest, const QString &installed)
     return false;
 }
 
-bool hasAppleUsbDevice()
-{
-    const QDir usbDir(QStringLiteral("/sys/bus/usb/devices"));
-    const QStringList devs = usbDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const QString &dev : devs) {
-        QFile f(usbDir.filePath(dev + QStringLiteral("/idVendor")));
-        if (f.open(QIODevice::ReadOnly)) {
-            if (QString::fromLatin1(f.readAll()).trimmed().compare(QStringLiteral("05ac"), Qt::CaseInsensitive) == 0)
-                return true;
-        }
-    }
-    return false;
-}
-
 } // namespace
 
 void ShellBackend::checkUpdates()
