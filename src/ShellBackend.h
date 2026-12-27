@@ -10,6 +10,7 @@
 #include <QVariantList>
 
 class QIODevice;
+class VehicleBridge;
 
 class ShellBackend : public QObject
 {
@@ -139,6 +140,7 @@ private:
 
     QLocalServer m_ipcServer;
     QTcpServer m_tcpIpcServer;
+    VehicleBridge *m_vehicle = nullptr;
     QTimer m_clockTimer;
     QTimer m_memTimer;
     QTimer m_notifTimer;

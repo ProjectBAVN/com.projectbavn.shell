@@ -1,5 +1,6 @@
 #include "ShellBackend.h"
 #include "OtaTls.h"
+#include "VehicleBridge.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -138,6 +139,7 @@ ShellBackend::ShellBackend(QObject *parent)
     updateClock();
     updateMemory();
     pollUsbNet();
+    m_vehicle = new VehicleBridge(this);
     startIpcServer();
 
     m_clockTimer.setInterval(10000);
@@ -607,6 +609,15 @@ void ShellBackend::handleIpcLine(const QByteArray &line, QIODevice *replyDev)
             obj.value(QStringLiteral("cancel")).toString(QStringLiteral("Cancelar")));
     } else if (cmd == QLatin1String("open")) {
         openPage(obj.value(QStringLiteral("page")).toString(QStringLiteral("home")));
+    } else if (cmd == QLatin1String("vehicle")) {
+        if (m_vehicle)
+            m_vehicle->pollNow();
+        QJsonObject resp;
+        resp.insert(QStringLiteral("ok"), true);
+        resp.insert(QStringLiteral("data"), m_vehicle ? m_vehicle->snapshot() : QJsonObject());
+        if (replyDev)
+            replyDev->write(QJsonDocument(resp).toJson(QJsonDocument::Compact) + '\n');
+        return;
     } else {
         if (replyDev)
             replyDev->write("{\"ok\":false,\"error\":\"unknown_cmd\"}\n");
@@ -631,7 +642,7 @@ const OtaRepoInfo kOtaRepos[] = {
     {"com.projectbavn.spotify", "Spotify", "SpotifyApp"},
     {"com.projectbavn.maps", "Mapas", "MapsApp"},
     {"com.projectbavn.network", "Red", "NetworkApp"},
-    {"com.projectbavn.obd", "OBD-II", "OBDDashboard"},
+    {"com.projectbavn.obd", "Vehículo", "OBDDashboard"},
 };
 
 QString readInstalledVersion(const QString &appId)
