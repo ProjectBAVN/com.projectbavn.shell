@@ -7,6 +7,7 @@ CONFIG += c++11
 CONFIG -= app_bundle
 
 INCLUDEPATH += \
+    $$PWD/include \
     $$PWD/../../include \
     $$PWD/../com.projectbavn.maps/src \
     $$PWD/../com.projectbavn.network/src
